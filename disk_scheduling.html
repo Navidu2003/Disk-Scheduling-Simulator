@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Disk Scheduling Simulator — OS Lab Task</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet"/>
+  <style>
+    :root {
+      --bg-primary:   #0d0f1a;
+      --bg-secondary: #131626;
+      --bg-card:      #1a1e33;
+      --bg-card2:     #1e2340;
+      --border:       #2a3060;
+      --accent:       #6c63ff;
+      --accent2:      #a78bfa;
+      --accent3:      #38bdf8;
+      --success:      #22d3a5;
+      --danger:       #f87171;
+      --text:         #e2e8f0;
+      --text-muted:   #94a3b8;
+      --radius:       14px;
+      --shadow:       0 8px 32px rgba(0,0,0,0.5);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg-primary);
+      color: var(--text);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    body::before {
+      content: '';
+      position: fixed; inset: 0;
+      background:
+        radial-gradient(ellipse 80% 60% at 20% 10%, rgba(108,99,255,0.12) 0%, transparent 60%),
+        radial-gradient(ellipse 60% 50% at 80% 85%, rgba(56,189,248,0.08) 0%, transparent 55%);
+      pointer-events: none; z-index: 0;
+    }
+
+    .wrapper { position: relative; z-index: 1; max-width: 1200px; margin: 0 auto; padding: 40px 20px; }
+
+    header { text-align: center; margin-bottom: 40px; }
+    header .badge {
+      display: inline-block;
+      background: rgba(108,99,255,0.15);
+      border: 1px solid rgba(108,99,255,0.3);
+      border-radius: 999px;
+      padding: 6px 16px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--accent2);
+      margin-bottom: 12px;
+    }
+    header h1 {
+      font-size: clamp(2rem, 5vw, 3rem);
+      font-weight: 800;
+      background: linear-gradient(135deg, #e2e8f0 0%, #a78bfa 50%, #38bdf8 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+      margin-bottom: 10px;
+    }
+
+    .config-panel {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 30px;
+      box-shadow: var(--shadow);
+      margin-bottom: 30px;
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: 2fr 1fr 1fr auto;
+      gap: 20px;
+      align-items: end;
+    }
+
+    @media (max-width: 800px) {
+      .form-grid { grid-template-columns: 1fr 1fr; }
+      .btn-run-wrap { grid-column: span 2; }
+    }
+
+    .field label { display: block; font-size: 0.85rem; color: var(--text-muted); margin-bottom: 8px; font-weight: 500; }
+    .field input {
+      width: 100%;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 15px;
+      color: var(--text);
+      font-size: 0.95rem;
+      font-family: 'JetBrains Mono', monospace;
+      outline: none;
+      transition: all 0.2s;
+    }
+    .field input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 4px rgba(108,99,255,0.1);
+    }
+
+    .btn-run {
+      background: linear-gradient(135deg, var(--accent), var(--accent3));
+      color: white;
+      border: none;
+      padding: 12px 40px;
+      border-radius: 10px;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 4px 15px rgba(108,99,255,0.3);
+      transition: all 0.2s;
+      white-space: nowrap;
+    }
+    .btn-run:hover { transform: translateY(-2px); box-shadow: 0 8px 25px rgba(108,99,255,0.4); }
+
+    .results-section { display: none; }
+
+    /* Best Algorithm Banner */
+    .best-banner {
+      background: linear-gradient(135deg, rgba(34, 211, 165, 0.1), rgba(13, 15, 26, 0.4));
+      border: 1px solid var(--success);
+      border-radius: var(--radius);
+      padding: 24px 30px;
+      margin-bottom: 25px;
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      box-shadow: 0 0 20px rgba(34, 211, 165, 0.1);
+    }
+    .best-banner .icon { font-size: 2.5rem; }
+    .best-banner h2 { font-size: 1.1rem; color: var(--text-muted); font-weight: 400; }
+    .best-banner .name { font-size: 1.8rem; font-weight: 800; color: var(--success); }
+    .best-banner .stat { margin-left: auto; text-align: right; }
+    .best-banner .stat-val { font-size: 1.5rem; font-weight: 700; color: var(--success); }
+
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 12px;
+      margin-bottom: 30px;
+    }
+    @media (max-width: 1100px) { .summary-grid { grid-template-columns: repeat(3, 1fr); } }
+    @media (max-width: 600px) { .summary-grid { grid-template-columns: repeat(2, 1fr); } }
+
+    .mini-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      cursor: pointer;
+      transition: all 0.2s;
+      text-align: center;
+    }
+    .mini-card:hover { border-color: var(--accent); transform: translateY(-2px); }
+    .mini-card.active { border-color: var(--accent); background: rgba(108, 99, 255, 0.1); }
+    .mini-card.best { border-color: var(--success); border-width: 2px; }
+    .mini-card .algo-label { font-size: 0.7rem; text-transform: uppercase; color: var(--text-muted); letter-spacing: 0.05em; margin-bottom: 8px; }
+    .mini-card .algo-val { font-size: 1.4rem; font-weight: 800; color: var(--text); }
+    .mini-card .crown { position: absolute; top: 4px; right: 4px; font-size: 0.8rem; }
+
+    .detail-container {
+      display: grid;
+      grid-template-columns: 1.2fr 0.8fr;
+      gap: 24px;
+      margin-top: 20px;
+    }
+    @media (max-width: 900px) { .detail-container { grid-template-columns: 1fr; } }
+
+    .viz-container {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px;
+    }
+    .viz-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; }
+    .viz-header h2 { font-size: 1rem; font-weight: 700; color: var(--accent2); text-transform: uppercase; letter-spacing: 0.05em; }
+
+    canvas { width: 100%; height: 400px; background: rgba(0,0,0,0.2); border-radius: 8px; }
+
+    .side-info { display: flex; flex-direction: column; gap: 20px; }
+
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+    }
+    .card h3 { font-size: 0.75rem; text-transform: uppercase; color: var(--text-muted); margin-bottom: 10px; letter-spacing: 0.05em; }
+    .card .value { font-size: 1.8rem; font-weight: 800; color: var(--accent3); }
+
+    .table-container {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      margin-top: 25px;
+      overflow: hidden;
+    }
+    .table-header { padding: 15px 20px; border-bottom: 1px solid var(--border); }
+    .table-header h2 { font-size: 0.9rem; font-weight: 600; color: var(--text-muted); text-transform: uppercase; }
+    
+    .table-wrap { max-height: 400px; overflow-y: auto; }
+    table { width: 100%; border-collapse: collapse; }
+    th { text-align: left; font-size: 0.7rem; text-transform: uppercase; padding: 12px 20px; color: var(--text-muted); background: var(--bg-secondary); position: sticky; top: 0; z-index: 2; }
+    td { padding: 12px 20px; font-size: 0.85rem; border-bottom: 1px solid rgba(255,255,255,0.05); font-family: 'JetBrains Mono', monospace; }
+
+    #toast {
+      position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%) translateY(100px);
+      background: var(--danger); color: white; padding: 12px 25px; border-radius: 10px;
+      font-weight: 600; box-shadow: 0 10px 30px rgba(0,0,0,0.5); transition: 0.3s; z-index: 1000;
+    }
+    #toast.show { transform: translateX(-50%) translateY(0); }
+  </style>
+</head>
+<body>
+
+<div id="toast"></div>
+
+<div class="wrapper">
+  <header>
+    <div class="badge">OS Lab Task</div>
+    <h1>Disk Scheduling Comparison</h1>
+    <p>Run all algorithms at once to identify the most efficient head movement strategy</p>
+  </header>
+
+  <div class="config-panel">
+    <div class="form-grid">
+      <div class="field">
+        <label>Request Queue</label>
+        <input id="requests" type="text" value="98, 183, 37, 122, 14, 124, 65, 67" placeholder="e.g. 98, 183, 37..."/>
+      </div>
+      <div class="field">
+        <label>Initial Position</label>
+        <input id="initialPos" type="number" value="53"/>
+      </div>
+      <div class="field">
+        <label>Disk Size</label>
+        <input id="diskSize" type="number" value="200"/>
+      </div>
+      <div class="btn-run-wrap">
+        <button class="btn-run" onclick="simulateAll()">▶ Run Comparison</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="results" class="results-section">
+    <!-- Best Banner -->
+    <div class="best-banner" id="bestBanner">
+      <div class="icon">🏆</div>
+      <div>
+        <h2>Optimal Strategy Found</h2>
+        <div class="name" id="bestName">SSTF</div>
+      </div>
+      <div class="stat">
+        <div class="stat-val" id="bestMovement">236</div>
+        <div style="font-size: 0.8rem; color: var(--text-muted);">Total Head Movement</div>
+      </div>
+    </div>
+
+    <!-- Comparison Grid -->
+    <div class="summary-grid" id="comparisonGrid">
+      <!-- Generated by JS -->
+    </div>
+
+    <div class="detail-container">
+      <div class="viz-container">
+        <div class="viz-header">
+          <h2 id="vizTitle">Seek Operation Path: SSTF</h2>
+        </div>
+        <canvas id="seekCanvas"></canvas>
+      </div>
+
+      <div class="side-info">
+        <div class="card" style="border-style: dashed; background: rgba(108, 99, 255, 0.03);">
+          <h3>Summation Steps</h3>
+          <div id="calcSteps" style="font-family: 'JetBrains Mono', monospace; font-size: 0.85rem; line-height: 1.5; color: var(--accent2); word-break: break-all;">
+            Waiting for simulation...
+          </div>
+        </div>
+        
+        <div class="card">
+          <h3>Efficiency Ranking</h3>
+          <div id="rankingList" style="display: flex; flex-direction: column; gap: 8px; margin-top: 10px;">
+            <!-- Generated by JS -->
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="table-container">
+      <div class="table-header">
+        <h2 id="tableTitle">Step-by-Step Movement: SSTF</h2>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Step</th>
+              <th>From</th>
+              <th>To</th>
+              <th>Distance</th>
+            </tr>
+          </thead>
+          <tbody id="traceTable"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  let ALL_RESULTS = {};
+  let CURRENT_ALGO = '';
+
+  function simulateAll() {
+    const rawReq = document.getElementById('requests').value;
+    const initial = parseInt(document.getElementById('initialPos').value);
+    const size = parseInt(document.getElementById('diskSize').value);
+
+    if (!rawReq) return toast("Enter request queue");
+    const requests = rawReq.split(/[\s,]+/).filter(x => x !== "").map(Number);
+    if (requests.some(isNaN)) return toast("Requests must be numbers");
+    if (isNaN(initial) || isNaN(size)) return toast("Invalid position or size");
+
+    ALL_RESULTS = {
+      'FCFS': solveFCFS(requests, initial),
+      'SSTF': solveSSTF(requests, initial),
+      'SCAN': solveSCAN(requests, initial, size),
+      'C-SCAN': solveCSCAN(requests, initial, size),
+      'LOOK': solveLOOK(requests, initial),
+      'C-LOOK': solveCLOOK(requests, initial)
+    };
+
+    renderResults();
+  }
+
+  function renderResults() {
+    document.getElementById('results').style.display = 'block';
+    
+    // Find best
+    const sorted = Object.entries(ALL_RESULTS).sort((a,b) => a[1].movement - b[1].movement);
+    const [bestName, bestData] = sorted[0];
+    
+    // Render Banner
+    document.getElementById('bestName').textContent = bestName;
+    document.getElementById('bestMovement').textContent = bestData.movement;
+
+    // Render Grid
+    const grid = document.getElementById('comparisonGrid');
+    grid.innerHTML = '';
+    Object.entries(ALL_RESULTS).forEach(([name, data]) => {
+      const isBest = name === bestName;
+      const card = document.createElement('div');
+      card.className = `mini-card ${isBest ? 'best' : ''}`;
+      card.id = `card-${name}`;
+      card.onclick = () => showDetails(name);
+      card.innerHTML = `
+        <div class="algo-label">${name} ${isBest ? '<span class="crown">👑</span>' : ''}</div>
+        <div class="algo-val">${data.movement}</div>
+      `;
+      grid.appendChild(card);
+    });
+
+    // Render Ranking
+    const rankingEl = document.getElementById('rankingList');
+    rankingEl.innerHTML = '';
+    sorted.forEach(([name, data], idx) => {
+      rankingEl.innerHTML += `
+        <div style="display:flex; justify-content:space-between; font-size:0.85rem; color:${idx === 0 ? 'var(--success)' : 'var(--text-muted)'}">
+          <span>${idx+1}. ${name}</span>
+          <span>${data.movement} units</span>
+        </div>
+      `;
+    });
+
+    // Default to best
+    showDetails(bestName);
+    window.scrollTo({ top: document.getElementById('results').offsetTop - 20, behavior: 'smooth' });
+  }
+
+  function showDetails(name) {
+    CURRENT_ALGO = name;
+    const data = ALL_RESULTS[name];
+    
+    // Update Active Card
+    document.querySelectorAll('.mini-card').forEach(c => c.classList.remove('active'));
+    document.getElementById(`card-${name}`).classList.add('active');
+
+    // Update Detail Headers
+    document.getElementById('vizTitle').textContent = `Seek Path: ${name}`;
+    document.getElementById('tableTitle').textContent = `Step-by-Step Movement: ${name}`;
+
+    // Calculation Steps
+    let stepStrs = data.steps.map(s => `|${s.to}-${s.from}|`);
+    document.getElementById('calcSteps').innerHTML = `
+      <div style="color:var(--text-muted); font-size:0.75rem; margin-bottom:5px;">${name} FORMULA:</div>
+      <div>Σ dist = ${stepStrs.join(' + ')}</div>
+      <div style="font-size:1.1rem; color:var(--success); font-weight:700; margin-top:10px;">= ${data.movement}</div>
+    `;
+
+    // Table
+    const tbody = document.getElementById('traceTable');
+    tbody.innerHTML = '';
+    data.steps.forEach((s, i) => {
+      tbody.innerHTML += `<tr><td>${i+1}</td><td>${s.from}</td><td>${s.to}</td><td>${s.dist}</td></tr>`;
+    });
+    tbody.innerHTML += `
+      <tr style="background: rgba(108, 99, 255, 0.1); font-weight: 800; border-top: 1px solid var(--border);">
+        <td colspan="3" style="text-align: right; color: var(--text-muted);">TOTAL:</td>
+        <td style="color: var(--success);">${data.movement}</td>
+      </tr>
+    `;
+
+    // Visualization
+    drawViz(data.path);
+  }
+
+  // Algorithm Solvers
+  function solveFCFS(reqs, init) {
+    let path = [init, ...reqs];
+    let movement = 0, steps = [];
+    for (let i = 0; i < path.length - 1; i++) {
+      let d = Math.abs(path[i+1] - path[i]);
+      movement += d;
+      steps.push({ from: path[i], to: path[i+1], dist: d });
+    }
+    return { path, movement, steps };
+  }
+
+  function solveSSTF(reqs, init) {
+    let current = init, pool = [...reqs], path = [init], movement = 0, steps = [];
+    while (pool.length > 0) {
+      let closestIdx = 0, minDist = Math.abs(pool[0] - current);
+      for (let i = 1; i < pool.length; i++) {
+        let d = Math.abs(pool[i] - current);
+        if (d < minDist) { minDist = d; closestIdx = i; }
+      }
+      let target = pool.splice(closestIdx, 1)[0];
+      movement += minDist;
+      steps.push({ from: current, to: target, dist: minDist });
+      current = target; path.push(current);
+    }
+    return { path, movement, steps };
+  }
+
+  function solveSCAN(reqs, init, size) {
+    let path = [init], movement = 0, steps = [];
+    let left = reqs.filter(r => r < init).sort((a,b) => b-a);
+    let right = reqs.filter(r => r >= init).sort((a,b) => a-b);
+    let current = init;
+    for (let r of right) {
+      movement += Math.abs(r - current);
+      steps.push({ from: current, to: r, dist: Math.abs(r-current) });
+      current = r; path.push(r);
+    }
+    if (left.length > 0) {
+      let toEnd = (size - 1) - current;
+      movement += toEnd;
+      steps.push({ from: current, to: size - 1, dist: toEnd });
+      current = size - 1; path.push(current);
+      for (let r of left) {
+        movement += Math.abs(r - current);
+        steps.push({ from: current, to: r, dist: Math.abs(r-current) });
+        current = r; path.push(r);
+      }
+    }
+    return { path, movement, steps };
+  }
+
+  function solveCSCAN(reqs, init, size) {
+    let path = [init], movement = 0, steps = [];
+    let left = reqs.filter(r => r < init).sort((a,b) => a-b);
+    let right = reqs.filter(r => r >= init).sort((a,b) => a-b);
+    let current = init;
+    for (let r of right) {
+      movement += Math.abs(r - current);
+      steps.push({ from: current, to: r, dist: Math.abs(r-current) });
+      current = r; path.push(r);
+    }
+    movement += (size - 1 - current);
+    steps.push({ from: current, to: size - 1, dist: size - 1 - current });
+    movement += (size - 1);
+    steps.push({ from: size - 1, to: 0, dist: size - 1 });
+    current = 0; path.push(0);
+    for (let r of left) {
+      movement += Math.abs(r - current);
+      steps.push({ from: current, to: r, dist: Math.abs(r-current) });
+      current = r; path.push(r);
+    }
+    return { path, movement, steps };
+  }
+
+  function solveLOOK(reqs, init) {
+    let path = [init], movement = 0, steps = [];
+    let left = reqs.filter(r => r < init).sort((a,b) => b-a);
+    let right = reqs.filter(r => r >= init).sort((a,b) => a-b);
+    let current = init;
+    for (let r of right) {
+      movement += Math.abs(r - current);
+      steps.push({ from: current, to: r, dist: Math.abs(r-current) });
+      current = r; path.push(r);
+    }
+    for (let r of left) {
+      movement += Math.abs(r - current);
+      steps.push({ from: current, to: r, dist: Math.abs(r-current) });
+      current = r; path.push(r);
+    }
+    return { path, movement, steps };
+  }
+
+  function solveCLOOK(reqs, init) {
+    let path = [init], movement = 0, steps = [];
+    let left = reqs.filter(r => r < init).sort((a,b) => a-b);
+    let right = reqs.filter(r => r >= init).sort((a,b) => a-b);
+    let current = init;
+    for (let r of right) {
+      movement += Math.abs(r - current);
+      steps.push({ from: current, to: r, dist: Math.abs(r-current) });
+      current = r; path.push(r);
+    }
+    if (left.length > 0) {
+      movement += Math.abs(current - left[0]);
+      steps.push({ from: current, to: left[0], dist: Math.abs(current-left[0]) });
+      current = left[0]; path.push(current);
+      for (let i = 1; i < left.length; i++) {
+        movement += Math.abs(left[i] - current);
+        steps.push({ from: current, to: left[i], dist: Math.abs(left[i]-current) });
+        current = left[i]; path.push(current);
+      }
+    }
+    return { path, movement, steps };
+  }
+
+  function drawViz(path) {
+    const canvas = document.getElementById('seekCanvas');
+    const ctx = canvas.getContext('2d');
+    const w = canvas.width = canvas.offsetWidth * 2;
+    const h = canvas.height = canvas.offsetHeight * 2;
+    ctx.scale(2, 2);
+    const realW = canvas.offsetWidth, realH = canvas.offsetHeight;
+    ctx.clearRect(0, 0, realW, realH);
+
+    const padding = 40, maxTrack = parseInt(document.getElementById('diskSize').value) - 1;
+    const xStep = (realW - padding * 2) / maxTrack;
+    const yStep = (realH - padding * 2) / (path.length - 1);
+
+    // Grid
+    ctx.strokeStyle = 'rgba(108, 99, 255, 0.1)'; ctx.lineWidth = 1;
+    for (let i = 0; i <= 10; i++) {
+      let x = padding + (realW - padding * 2) * (i / 10);
+      ctx.beginPath(); ctx.moveTo(x, padding); ctx.lineTo(x, realH - padding); ctx.stroke();
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.5)'; ctx.font = '10px JetBrains Mono';
+      ctx.fillText(Math.round(maxTrack * (i / 10)), x - 5, realH - padding + 15);
+    }
+
+    // Path
+    ctx.beginPath(); ctx.strokeStyle = '#6c63ff'; ctx.lineWidth = 3;
+    path.forEach((p, i) => {
+      let x = padding + p * xStep, y = padding + i * yStep;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+
+    // Points
+    path.forEach((p, i) => {
+      let x = padding + p * xStep, y = padding + i * yStep;
+      ctx.beginPath(); ctx.arc(x, y, 5, 0, Math.PI * 2);
+      ctx.fillStyle = i === 0 ? '#fb923c' : '#38bdf8'; ctx.fill();
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 11px Inter'; ctx.fillText(p, x + 10, y + 4);
+    });
+  }
+
+  function toast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg; t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 3000);
+  }
+
+  window.addEventListener('resize', () => { if (CURRENT_ALGO) drawViz(ALL_RESULTS[CURRENT_ALGO].path); });
+</script>
+
+</body>
+</html>
